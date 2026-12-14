@@ -1,59 +1,60 @@
-"""What Your Phone Battery Really Thinks of You.
+#!/usr/bin/env python3
+"""What Your Phone Battery Really Thinks of You — one-line entry.
 
-One line, 24 words, in the voice of a battery at 3%: charged to
-100% at dawn, spent on 214 photos of the same sunset its owner
-watched through the screen instead of with their eyes. Deadpan
-witness, one specific detail, no complaint stacked on complaint.
-
-Writes exactly that line (UTF-8) to /output/entry.txt, creating
-/output if needed. If /output is not writable (for example, when
-testing locally without permission), falls back to entry.txt
-beside this file. Deterministic: no network, no randomness, and
-no other output files.
+Writes exactly one line to /output/entry.txt (UTF-8, single line),
+creating /output if missing. Falls back to ./entry.txt beside this
+file only if /output is not writable.
 """
 
 from pathlib import Path
 
-# The single line this entry exists to deliver. Kept as one literal
-# so the exact text -- punctuation and spacing -- is plain to read
-# and impossible to assemble incorrectly.
 LINE = (
     "You charged me to 100% at dawn, then spent me on 214 photos "
-    "of the same sunset you watched through me. We're dying "
-    "unplugged."
+    "of the same sunset you watched through me. We're dying unplugged."
 )
 
 
-def write_entry() -> Path:
-    """Write LINE to /output/entry.txt, or beside main.py as a fallback.
-
-    Returns the path actually written. The fallback is used only
-    when /output cannot be created or written, so the graded run
-    always lands in /output/entry.txt while a local run still
-    succeeds.
-    """
-    primary = Path("/output/entry.txt")
+def output_path() -> Path:
+    primary_dir = Path("/output")
     try:
-        primary.parent.mkdir(parents=True, exist_ok=True)
-        primary.write_text(LINE, encoding="utf-8")
-        return primary
+        primary_dir.mkdir(parents=True, exist_ok=True)
+        probe = primary_dir / ".write-probe"
+        probe.write_text("", encoding="utf-8")
+        probe.unlink()
+        return primary_dir / "entry.txt"
     except OSError:
-        fallback = Path(__file__).resolve().parent / "entry.txt"
-        fallback.write_text(LINE, encoding="utf-8")
-        return fallback
+        return Path(__file__).resolve().parent / "entry.txt"
+
+
+def verify(path: Path) -> None:
+    """Read the written file back and check it against the entry rules."""
+    try:
+        text = path.read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise SystemExit(f"self-check failed: cannot read back {path}: {exc}") from exc
+    lines = text.splitlines()
+    if len(lines) != 1:
+        raise SystemExit(f"self-check failed: expected a single line, got {len(lines)}")
+    if lines[0] != LINE:
+        raise SystemExit("self-check failed: written line does not match the entry line")
+    if not 1 <= len(lines[0]) <= 200:
+        raise SystemExit(
+            f"self-check failed: length {len(lines[0])} outside 1-200 characters"
+        )
+    if len(lines[0].split()) > 25:
+        raise SystemExit(
+            f"self-check failed: {len(lines[0].split())} words exceeds the 25-word limit"
+        )
 
 
 def main() -> None:
-    written = write_entry()
-    # Read-back self-check: prove the file on disk is exactly the
-    # intended line -- valid UTF-8, within the 1-200 character
-    # gate, at most 25 words, not only whitespace, and
-    # byte-for-byte the same text.
-    text = written.read_bytes().decode("utf-8")
-    assert 1 <= len(text) <= 200, f"entry length {len(text)} out of range"
-    assert len(text.split()) <= 25, "entry exceeds 25 words"
-    assert text.strip(), "entry is only whitespace"
-    assert text == LINE, "written entry does not match the intended line"
+    path = output_path()
+    path.write_text(LINE + "\n", encoding="utf-8")
+    verify(path)
+    print(LINE)
+    print(f"characters: {len(LINE)}")
+    print(f"words: {len(LINE.split())}")
+    print(f"written: {path}")
 
 
 if __name__ == "__main__":
